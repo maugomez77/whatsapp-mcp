@@ -20,7 +20,7 @@ loses the patches. `origin` stays `lharries/whatsapp-mcp` (read-only for us).
 | `harden(bridge): ...` | REST API bound to loopback, message text removed from logs, `umask 077`, `store/` at 0700. |
 | `chore(bridge): allow 5 minutes for initial pairing` | QR window was 3 minutes. |
 | `chore(server): migrate to MCP 2.x` | OpenCode 2.4 negotiates the `2026-07-28` MCP era with `server/discover`; the pinned SDK 1.6.0 crashed on that request (transport error, then a flaky fallback) and 2.x validates tool output schemas, so results are now converted to plain JSON. |
-| `fix(server): output schemas for partial results` | 2.x also rejected `list_chats(include_last_message=false)` (empty result) and `get_last_interaction` for contacts without messages (`None` under a `str` annotation). |
+| `fix(server): make tool output schemas match real results` | 2.x also rejected `list_chats(include_last_message=false)` (empty result) and `get_last_interaction` for contacts without messages (`None` under a `str` annotation). |
 
 ## Versions
 
@@ -166,8 +166,22 @@ check `~/.local/share/opencode/log/opencode.log` for `server=whatsapp`:
   (`lsof -nP -iTCP:8080 -sTCP:LISTEN`) and the bridge log. The bridge exposes
   only `/api/send` and `/api/download`; there is no `/api/status` route.
 
-To test the server without OpenCode, run it from the project venv and speak
-JSON-RPC on stdin, or use `mcp.client.Client` from the SDK.
+To test the server without OpenCode, drive it as a stdio client. `Client` takes
+`StdioServerParameters`, not a `(read, write)` tuple:
+
+```python
+from mcp.client import Client
+from mcp.client.stdio import StdioServerParameters
+
+params = StdioServerParameters(
+    command="/opt/homebrew/bin/uv",
+    args=["--directory",
+          "/Users/mauriciogomez/dev/whatsapp-mcp/whatsapp-mcp-server",
+          "run", "main.py"],
+)
+async with Client(params, mode="auto") as client:  # list_tools(), call_tool()
+    print(client.protocol_version)
+```
 
 ## Updating upstream
 
