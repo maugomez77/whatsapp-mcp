@@ -1,0 +1,127 @@
+# Local setup notes
+
+Machine-specific notes for this checkout. The upstream `README.md` describes the
+vanilla flow; this file records what had to change to make it work here, and what
+survives a restart or crash.
+
+Last updated: 2026-11-29
+
+## Branch
+
+Work is on `local/patched` (upstream `main` + local commits). It is **not pushed
+anywhere** — `origin` is `lharries/whatsapp-mcp`, which is read-only for us. A disk
+loss or a fresh clone loses these patches: push the branch to a fork to back it up.
+
+| Commit | Why |
+| --- | --- |
+| PR #381 (cherry-picked) | whatsmeow bump + context-API migration. Without it pairing and connecting fail with `Client outdated (405)` (upstream issue #94). |
+| PR #361 (cherry-picked) | Media downloads returned 403 for everything: the bridge stripped the signed query string from the CDN URL. |
+| `chore(bridge): bump whatsmeow...` | whatsmeow moved to the 2026-11-27 build (newer than the verified 2026-10-17 one). |
+| `harden(bridge): ...` | REST API bound to loopback, message text removed from logs, `umask 077`, `store/` at 0700. |
+| `chore(bridge): allow 5 minutes for initial pairing` | QR window was 3 minutes. |
+
+## Versions
+
+- Go 1.27.4 (darwin/arm64)
+- `go.mau.fi/whatsmeow` v0.0.0-20261127144454-3fe87b230cba
+- `github.com/mattn/go-sqlite3` v1.14.53
+
+## Run / stop
+
+```bash
+cd ~/dev/whatsapp-mcp/whatsapp-bridge
+nohup go run . > /tmp/whatsapp-bridge.log 2>&1 &
+```
+
+Ready when the log shows:
+
+```
+✓ Connected to WhatsApp! Type 'help' for commands.
+Starting REST API server on 127.0.0.1:8080...
+```
+
+Stop:
+
+```bash
+pkill -f exe/whatsapp-client
+pkill -f 'go run \.$'
+```
+
+There is no LaunchAgent, so the bridge does **not** start at login or restart
+itself after a crash.
+
+## What survives what
+
+| Item | Bridge crash | Reboot | Disk loss / fresh clone |
+| --- | --- | --- | --- |
+| WhatsApp session (`store/whatsapp.db`) | yes | yes | no — re-scan QR |
+| Message history (`store/messages.db`) | yes | yes | no |
+| Local commits (`local/patched`) | yes | yes | no — only if pushed |
+| MCP config (`~/.config/opencode/opencode.json`) | yes | yes | no — outside the repo |
+| Auto-start | no | no | no |
+
+Both DBs are gitignored and never committed. `whatsapp-bridge/store/` is
+gitignored too, so WAL/journal sidecars cannot be committed by accident.
+
+While the bridge is down, sent/received messages are not indexed; they are
+fetched again on reconnect, but a long outage can leave gaps. History sync only
+runs at pairing time.
+
+## Re-pairing
+
+The session lives in `store/whatsapp.db` and is reused on every start, so a
+normal restart needs no QR scan. WhatsApp expires linked devices after ~20 days
+and protocol changes can invalidate old clients.
+
+If the log says `Client outdated (405)` or the session is rejected:
+
+1. Stop the bridge.
+2. `mv store/whatsapp.db store/whatsapp.db.bak` (keep message history).
+3. Start the bridge; a QR code is printed in the terminal (5-minute window).
+4. WhatsApp → Settings → Linked Devices → Link a Device.
+
+Phone-number pairing is **not** implemented in this code; QR only.
+
+## Security posture
+
+- REST API listens on `127.0.0.1:8080` only and has **no authentication**. Any
+  process running as this user can send messages. Do not expose it (no ngrok,
+  no port forwarding) without putting a token in front.
+- The DBs hold session keys and full message history in plaintext. They are
+  `0600` and the directory is `0700`, but they are still included in Time
+  Machine and other backups unless that path is excluded.
+- Message text is no longer written to the bridge log.
+- Treat this as the "lethal trifecta": private data + untrusted input (messages)
+  + the ability to send. Keep sends manual and low-volume; bulk or automated
+  sending can get the number banned.
+
+## OpenCode MCP entry
+
+In `~/.config/opencode/opencode.json`:
+
+```json
+"whatsapp": {
+  "type": "local",
+  "command": [
+    "/opt/homebrew/bin/uv",
+    "--directory",
+    "/Users/mauriciogomez/dev/whatsapp-mcp/whatsapp-mcp-server",
+    "run",
+    "main.py"
+  ],
+  "enabled": true
+}
+```
+
+Read-only tools work with just the SQLite file; `send_message`, `send_file`,
+`send_audio_message` and `download_media` need the bridge running.
+
+## Updating upstream
+
+```bash
+git fetch origin
+git rebase origin/main     # local patches may conflict
+```
+
+If `405` comes back after an update, check upstream issue #382 (tracking thread
+for working whatsmeow versions) and bump whatsmeow before re-pairing.
