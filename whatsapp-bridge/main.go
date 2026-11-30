@@ -896,7 +896,7 @@ func main() {
 		select {
 		case <-connected:
 			fmt.Println("\nSuccessfully connected and authenticated!")
-		case <-time.After(3 * time.Minute):
+		case <-time.After(5 * time.Minute):
 			logger.Errorf("Timeout waiting for QR code scan")
 			return
 		}
