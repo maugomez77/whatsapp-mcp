@@ -22,6 +22,7 @@ loses the patches. `origin` stays `lharries/whatsapp-mcp` (read-only for us).
 | `chore(server): migrate to MCP 2.x` | OpenCode 2.4 negotiates the `2026-07-28` MCP era with `server/discover`; the pinned SDK 1.6.0 crashed on that request (transport error, then a flaky fallback) and 2.x validates tool output schemas, so results are now converted to plain JSON. |
 | `fix(server): make tool output schemas match real results` | 2.x also rejected `list_chats(include_last_message=false)` (empty result) and `get_last_interaction` for contacts without messages (`None` under a `str` annotation). |
 | `fix(server): report input errors as tool errors` | Unknown message IDs and bad date filters raised `ValueError`, so 2.x logged an "unexpected exception" with a full traceback. They now return clean `isError` results. |
+| `fix(bridge): index messages sent through the REST API` | API sends were delivered but never stored, unlike messages sent from the phone, so they were missing from `list_messages` and their media could not be re-downloaded. |
 
 ## Versions
 
@@ -98,6 +99,10 @@ gitignored too, so WAL/journal sidecars cannot be committed by accident.
 While the bridge is down, sent/received messages are not indexed; they are
 fetched again on reconnect, but a long outage can leave gaps. History sync only
 runs at pairing time.
+
+Messages sent through the REST API are indexed too: the bridge stores them with
+the server-returned ID and timestamp, so they appear in `list_messages` right
+away and media sent this way can be fetched again with `download_media`.
 
 ## Re-pairing
 

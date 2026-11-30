@@ -204,7 +204,7 @@ type SendMessageRequest struct {
 }
 
 // Function to send a WhatsApp message
-func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message string, mediaPath string) (bool, string) {
+func sendWhatsAppMessage(client *whatsmeow.Client, messageStore *MessageStore, recipient string, message string, mediaPath string) (bool, string) {
 	if !client.IsConnected() {
 		return false, "Not connected to WhatsApp"
 	}
@@ -363,10 +363,48 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 	}
 
 	// Send message
-	_, err = client.SendMessage(context.Background(), recipientJID, msg)
+	resp, err := client.SendMessage(context.Background(), recipientJID, msg)
 
 	if err != nil {
 		return false, fmt.Sprintf("Error sending message: %v", err)
+	}
+
+	// Persist the outgoing message so it shows up in local history. Messages
+	// sent from a phone arrive as sync events, but API sends do not, so
+	// without this the bridge would have no record of what it sent.
+	timestamp := resp.Timestamp
+	if timestamp.IsZero() {
+		timestamp = time.Now()
+	}
+
+	chatJID := recipientJID.String()
+	name := GetChatName(client, messageStore, recipientJID, chatJID, nil, "", waLog.Noop)
+	if err := messageStore.StoreChat(chatJID, name, timestamp); err != nil {
+		fmt.Printf("Failed to store chat for sent message: %v\n", err)
+	}
+
+	sender := ""
+	if client.Store.ID != nil {
+		sender = client.Store.ID.User
+	}
+
+	mediaType, filename, url, mediaKey, fileSHA256, fileEncSHA256, fileLength := extractMediaInfo(msg)
+	if err := messageStore.StoreMessage(
+		string(resp.ID),
+		chatJID,
+		sender,
+		message, // text body, or the caption when sending media
+		timestamp,
+		true,
+		mediaType,
+		filename,
+		url,
+		mediaKey,
+		fileSHA256,
+		fileEncSHA256,
+		fileLength,
+	); err != nil {
+		fmt.Printf("Failed to store sent message: %v\n", err)
 	}
 
 	return true, fmt.Sprintf("Message sent to %s", recipient)
@@ -713,7 +751,7 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 		fmt.Printf("Received request to send a message to %s (text: %t, media: %t)\n", req.Recipient, req.Message != "", req.MediaPath != "")
 
 		// Send the message
-		success, message := sendWhatsAppMessage(client, req.Recipient, req.Message, req.MediaPath)
+		success, message := sendWhatsAppMessage(client, messageStore, req.Recipient, req.Message, req.MediaPath)
 		fmt.Printf("Send result for %s: success=%t details=%s\n", req.Recipient, success, message)
 		// Set response headers
 		w.Header().Set("Content-Type", "application/json")
