@@ -3,3 +3,10 @@ claude_desktop_config.json
 whatsapp.log
 whatsapp-bridge/store/
 whatsapp-bridge/bin/
+
+# Connector deployment keeps secrets and runtime state out of git.
+whatsapp-mcp-server/deploy/.tunnel.env
+whatsapp-mcp-server/deploy/.oauth-clients.json
+whatsapp-mcp-server/deploy/cloudflared/
+whatsapp-mcp-server/deploy/logs/
+

@@ -132,6 +132,81 @@ Phone-number pairing is **not** implemented in this code; QR only.
   + the ability to send. Keep sends manual and low-volume; bulk or automated
   sending can get the number banned.
 
+## Public Grok connector
+
+`https://whatsapp.maugomez77.com/mcp` — a custom connector at
+[grok.com/connectors](https://grok.com/connectors), OAuth 2.1 protected.
+
+It is a **separate process** from the local stdio server. It never talks to the
+bridge API for reads: `whatsapp.py` opens `messages.db` read-only when
+`WHATSAPP_DB_READONLY=1` (set only by the connector's launchd agent).
+
+```
+grok.com ──HTTPS──► whatsapp.maugomez77.com (Cloudflare, zone rate limit)
+                         │ cloudflared tunnel "whatsapp-mcp"
+                         ▼
+                   OAuth proxy 127.0.0.1:8777   (discovery, PKCE, tokens, consent)
+                         ▼
+                   MCP server 127.0.0.1:8776    (http_server.py)
+                         ▼
+                   store/messages.db  (mode=ro)
+```
+
+Ports `8776`/`8777` and tunnel `whatsapp-mcp` are dedicated to this; the
+DeepSeek connector keeps `3001`/`3002` and its own tunnel. Both share the
+zone-wide Cloudflare rate-limit rule, which already matches `/mcp`.
+
+### What it exposes
+
+Eight read tools, clamped to `HISTORY_DAYS=90`: `search_contacts`,
+`list_messages`, `list_chats`, `get_chat`, `get_direct_chat_by_contact`,
+`get_contact_chats`, `get_last_interaction`, `get_message_context`.
+
+Plus `send_message`, which is **off by default and cannot be enabled remotely**:
+
+| File | Effect |
+| --- | --- |
+| `~/.whatsapp-mcp/send-allowlist.txt` | Recipients (`14155550123` or `…@g.us`). Empty/missing = every send denied. |
+| `~/.whatsapp-mcp/send-enabled` | Must exist. Delete it to freeze all sending instantly. |
+
+Hard limits: 10 sends/hour, 50/day, identical message to the same recipient
+rejected within 60s. Every send is audited (recipient, length, SHA-256 — never
+the text) in `~/Library/Logs/whatsapp-mcp-connector.log`.
+
+`send_file`, `send_audio_message` and `download_media` are **not exposed**: they
+take an absolute path, so a remote caller could exfiltrate any readable file.
+
+### Ops
+
+```bash
+cd whatsapp-mcp-server/deploy
+./status.sh          # agents, ports, public code, send gate, DeepSeek health
+./start.sh           # create tunnel + install/start agents, verify 200
+./stop.sh            # stop all three agents
+```
+
+Logs: `~/Library/Logs/whatsapp-connector-{http,proxy,tunnel}.log`.
+
+Secrets live in `deploy/.tunnel.env` (0600, gitignored):
+`TUNNEL_BEARER_TOKEN` is both the break-glass Bearer token and the OAuth consent
+password; `OAUTH_SIGNING_SECRET` signs access tokens. Rotate by editing the file
+and running `./start.sh` again — Grok will need to re-authorize.
+
+### Adding the connector
+
+1. grok.com/connectors → New Connector → Custom.
+2. URL `https://whatsapp.maugomez77.com/mcp`.
+3. Grok registers itself and opens the consent page; enter
+   `TUNNEL_BEARER_TOKEN` from `.tunnel.env` and approve.
+
+### Kill switch
+
+```bash
+cd whatsapp-mcp-server/deploy && ./stop.sh
+```
+
+Or just `rm ~/.whatsapp-mcp/send-enabled` to keep reads and stop all sending.
+
 ## OpenCode MCP entry
 
 In `~/.config/opencode/opencode.json`:
