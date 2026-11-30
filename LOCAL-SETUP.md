@@ -21,6 +21,7 @@ loses the patches. `origin` stays `lharries/whatsapp-mcp` (read-only for us).
 | `chore(bridge): allow 5 minutes for initial pairing` | QR window was 3 minutes. |
 | `chore(server): migrate to MCP 2.x` | OpenCode 2.4 negotiates the `2026-07-28` MCP era with `server/discover`; the pinned SDK 1.6.0 crashed on that request (transport error, then a flaky fallback) and 2.x validates tool output schemas, so results are now converted to plain JSON. |
 | `fix(server): make tool output schemas match real results` | 2.x also rejected `list_chats(include_last_message=false)` (empty result) and `get_last_interaction` for contacts without messages (`None` under a `str` annotation). |
+| `fix(server): report input errors as tool errors` | Unknown message IDs and bad date filters raised `ValueError`, so 2.x logged an "unexpected exception" with a full traceback. They now return clean `isError` results. |
 
 ## Versions
 

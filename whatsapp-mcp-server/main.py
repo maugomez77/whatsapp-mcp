@@ -2,6 +2,7 @@ import dataclasses
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional, Union
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from whatsapp import (
     search_contacts as whatsapp_search_contacts,
     list_messages as whatsapp_list_messages,
@@ -74,18 +75,21 @@ def list_messages(
         context_before: Number of messages to include before each match (default 1)
         context_after: Number of messages to include after each match (default 1)
     """
-    messages = whatsapp_list_messages(
-        after=after,
-        before=before,
-        sender_phone_number=sender_phone_number,
-        chat_jid=chat_jid,
-        query=query,
-        limit=limit,
-        page=page,
-        include_context=include_context,
-        context_before=context_before,
-        context_after=context_after
-    )
+    try:
+        messages = whatsapp_list_messages(
+            after=after,
+            before=before,
+            sender_phone_number=sender_phone_number,
+            chat_jid=chat_jid,
+            query=query,
+            limit=limit,
+            page=page,
+            include_context=include_context,
+            context_before=context_before,
+            context_after=context_after
+        )
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
     return _plain(messages)
 
 @mcp.tool()
@@ -170,7 +174,10 @@ def get_message_context(
         before: Number of messages to include before the target message (default 5)
         after: Number of messages to include after the target message (default 5)
     """
-    context = whatsapp_get_message_context(message_id, before, after)
+    try:
+        context = whatsapp_get_message_context(message_id, before, after)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
     return _plain(context)
 
 @mcp.tool()
