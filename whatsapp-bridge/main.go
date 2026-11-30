@@ -709,11 +709,12 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 			return
 		}
 
-		fmt.Println("Received request to send message", req.Message, req.MediaPath)
+		// Log metadata only: message content must never end up in logs
+		fmt.Printf("Received request to send a message to %s (text: %t, media: %t)\n", req.Recipient, req.Message != "", req.MediaPath != "")
 
 		// Send the message
 		success, message := sendWhatsAppMessage(client, req.Recipient, req.Message, req.MediaPath)
-		fmt.Println("Message sent", success, message)
+		fmt.Printf("Send result for %s: success=%t details=%s\n", req.Recipient, success, message)
 		// Set response headers
 		w.Header().Set("Content-Type", "application/json")
 
@@ -780,8 +781,9 @@ func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port 
 		})
 	})
 
-	// Start the server
-	serverAddr := fmt.Sprintf(":%d", port)
+	// Start the server bound to loopback only. The API has no authentication,
+	// so it must never be reachable from the LAN.
+	serverAddr := fmt.Sprintf("127.0.0.1:%d", port)
 	fmt.Printf("Starting REST API server on %s...\n", serverAddr)
 
 	// Run server in a goroutine so it doesn't block
@@ -797,13 +799,20 @@ func main() {
 	logger := waLog.Stdout("Client", "INFO", true)
 	logger.Infof("Starting WhatsApp client...")
 
+	// Session keys and message history live in plaintext SQLite files.
+	// Restrict everything this process creates to the current user.
+	syscall.Umask(0o077)
+
 	// Create database connection for storing session data
 	dbLog := waLog.Stdout("Database", "INFO", true)
 
 	// Create directory for database if it doesn't exist
-	if err := os.MkdirAll("store", 0755); err != nil {
+	if err := os.MkdirAll("store", 0o700); err != nil {
 		logger.Errorf("Failed to create store directory: %v", err)
 		return
+	}
+	if err := os.Chmod("store", 0o700); err != nil {
+		logger.Warnf("Failed to restrict permissions on store directory: %v", err)
 	}
 
 	container, err := sqlstore.New(context.Background(), "sqlite3", "file:store/whatsapp.db?_foreign_keys=on", dbLog)
