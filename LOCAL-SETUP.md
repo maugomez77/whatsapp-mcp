@@ -146,14 +146,24 @@ In `~/.config/opencode/opencode.json`:
 Read-only tools work with just the SQLite file; `send_message`, `send_file`,
 `send_audio_message` and `download_media` need the bridge running.
 
-If the `whatsapp` tools are missing from a session, check
-`~/.local/share/opencode/log/opencode.log` for `server=whatsapp`:
+If the `whatsapp` tools are missing from a session, run `opencode mcp list` and
+check `~/.local/share/opencode/log/opencode.log` for `server=whatsapp`:
 
 - `MCP server process exited with code 1` → the Python SDK no longer matches the
-  client protocol; upgrade `mcp[cli]` and restart OpenCode completely (quitting
-  a session is not enough, the MCP process is spawned per app run).
-- Tools present but every call errors → check `curl 127.0.0.1:8080/api/status`
-  and the bridge log.
+  client protocol; upgrade `mcp[cli]` and reload with `/reload`.
+- `failed` with an error older than the last fix → OpenCode keeps the failed
+  connection cached until it is reconnected. Use `/mcps` in the TUI, or:
+
+  ```bash
+  DIR=/Users/mauriciogomez/dev/whatsapp-mcp/whatsapp-bridge
+  opencode api post "/api/experimental/mcp/whatsapp/connect?location%5Bdirectory%5D=$DIR" --data '{}'
+  ```
+
+  A full app restart is not needed on 2.4; `opencode api post /api/location/reload`
+  rebuilds every location after code or config changes.
+- Tools present but every call errors → check the bridge is listening
+  (`lsof -nP -iTCP:8080 -sTCP:LISTEN`) and the bridge log. The bridge exposes
+  only `/api/send` and `/api/download`; there is no `/api/status` route.
 
 To test the server without OpenCode, run it from the project venv and speak
 JSON-RPC on stdin, or use `mcp.client.Client` from the SDK.

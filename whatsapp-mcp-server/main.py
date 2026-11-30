@@ -1,6 +1,6 @@
 import dataclasses
 from datetime import date, datetime
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Union
 from mcp.server import MCPServer
 from whatsapp import (
     search_contacts as whatsapp_search_contacts,
@@ -59,7 +59,7 @@ def list_messages(
     include_context: bool = True,
     context_before: int = 1,
     context_after: int = 1
-) -> str:
+) -> Union[str, List[Dict[str, Any]]]:
     """Get WhatsApp messages matching specified criteria with optional context.
     
     Args:
@@ -148,7 +148,7 @@ def get_contact_chats(jid: str, limit: int = 20, page: int = 0) -> List[Dict[str
     return _plain(chats)
 
 @mcp.tool()
-def get_last_interaction(jid: str) -> str:
+def get_last_interaction(jid: str) -> Optional[str]:
     """Get most recent WhatsApp message involving the contact.
     
     Args:
