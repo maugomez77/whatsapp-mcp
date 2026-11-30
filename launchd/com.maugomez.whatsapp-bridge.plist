@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.maugomez.whatsapp-bridge</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/mauriciogomez/dev/whatsapp-mcp/whatsapp-bridge/bin/whatsapp-bridge</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/mauriciogomez/dev/whatsapp-mcp/whatsapp-bridge</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <key>ThrottleInterval</key>
+    <integer>15</integer>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <key>StandardOutPath</key>
+    <string>/Users/mauriciogomez/Library/Logs/whatsapp-bridge.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/mauriciogomez/Library/Logs/whatsapp-bridge.log</string>
+</dict>
+</plist>

@@ -46,6 +46,13 @@ launchctl kickstart -k gui/$(id -u)/com.maugomez.whatsapp-bridge
 ```
 
 Plist: `~/Library/LaunchAgents/com.maugomez.whatsapp-bridge.plist`
+A copy is versioned in this repo at `launchd/com.maugomez.whatsapp-bridge.plist`,
+so it can be restored after a fresh clone:
+
+```bash
+cp launchd/com.maugomez.whatsapp-bridge.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.maugomez.whatsapp-bridge.plist
+```
 
 After changing Go code, rebuild before restarting:
 
