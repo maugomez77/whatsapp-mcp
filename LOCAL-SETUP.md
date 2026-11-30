@@ -8,9 +8,9 @@ Last updated: 2026-11-29
 
 ## Branch
 
-Work is on `local/patched` (upstream `main` + local commits). It is **not pushed
-anywhere** — `origin` is `lharries/whatsapp-mcp`, which is read-only for us. A disk
-loss or a fresh clone loses these patches: push the branch to a fork to back it up.
+Work is on `local/patched` (upstream `main` + local commits). It is pushed to
+`fork` = `maugomez77/whatsapp-mcp` (a fork of upstream), so a disk loss no longer
+loses the patches. `origin` stays `lharries/whatsapp-mcp` (read-only for us).
 
 | Commit | Why |
 | --- | --- |
@@ -28,9 +28,40 @@ loss or a fresh clone loses these patches: push the branch to a fork to back it 
 
 ## Run / stop
 
+The bridge runs as a LaunchAgent (`com.maugomez.whatsapp-bridge`), started at
+login and restarted 15 s after a non-zero exit (crash, logout, failed connect).
+It runs the compiled binary, not `go run`.
+
+```bash
+# status / logs
+launchctl print gui/$(id -u)/com.maugomez.whatsapp-bridge | grep -E "state|pid|last exit"
+tail -f ~/Library/Logs/whatsapp-bridge.log
+
+# stop / start (survives until changed; bootout disables auto-start too)
+launchctl bootout   gui/$(id -u)/com.maugomez.whatsapp-bridge
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.maugomez.whatsapp-bridge.plist
+
+# restart after rebuilding the binary
+launchctl kickstart -k gui/$(id -u)/com.maugomez.whatsapp-bridge
+```
+
+Plist: `~/Library/LaunchAgents/com.maugomez.whatsapp-bridge.plist`
+
+After changing Go code, rebuild before restarting:
+
 ```bash
 cd ~/dev/whatsapp-mcp/whatsapp-bridge
-nohup go run . > /tmp/whatsapp-bridge.log 2>&1 &
+go build -o bin/whatsapp-bridge .
+launchctl kickstart -k gui/$(id -u)/com.maugomez.whatsapp-bridge
+```
+
+Manual foreground run (for debugging; stop the agent first or the port and the
+SQLite session will collide):
+
+```bash
+cd ~/dev/whatsapp-mcp/whatsapp-bridge
+launchctl bootout gui/$(id -u)/com.maugomez.whatsapp-bridge
+go run .
 ```
 
 Ready when the log shows:
@@ -40,16 +71,6 @@ Ready when the log shows:
 Starting REST API server on 127.0.0.1:8080...
 ```
 
-Stop:
-
-```bash
-pkill -f exe/whatsapp-client
-pkill -f 'go run \.$'
-```
-
-There is no LaunchAgent, so the bridge does **not** start at login or restart
-itself after a crash.
-
 ## What survives what
 
 | Item | Bridge crash | Reboot | Disk loss / fresh clone |
@@ -58,7 +79,7 @@ itself after a crash.
 | Message history (`store/messages.db`) | yes | yes | no |
 | Local commits (`local/patched`) | yes | yes | no — only if pushed |
 | MCP config (`~/.config/opencode/opencode.json`) | yes | yes | no — outside the repo |
-| Auto-start | no | no | no |
+| Auto-start (LaunchAgent plist) | yes | yes | no — outside the repo |
 
 Both DBs are gitignored and never committed. `whatsapp-bridge/store/` is
 gitignored too, so WAL/journal sidecars cannot be committed by accident.
