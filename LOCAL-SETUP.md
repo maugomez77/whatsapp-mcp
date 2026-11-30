@@ -19,12 +19,14 @@ loses the patches. `origin` stays `lharries/whatsapp-mcp` (read-only for us).
 | `chore(bridge): bump whatsmeow...` | whatsmeow moved to the 2026-11-27 build (newer than the verified 2026-10-17 one). |
 | `harden(bridge): ...` | REST API bound to loopback, message text removed from logs, `umask 077`, `store/` at 0700. |
 | `chore(bridge): allow 5 minutes for initial pairing` | QR window was 3 minutes. |
+| `chore(server): migrate to MCP 2.x` | OpenCode 2.4 negotiates the `2026-07-28` MCP era with `server/discover`; the pinned SDK 1.6.0 crashed on that request (transport error, then a flaky fallback) and 2.x validates tool output schemas, so results are now converted to plain JSON. |
 
 ## Versions
 
 - Go 1.27.4 (darwin/arm64)
 - `go.mau.fi/whatsmeow` v0.0.0-20261127144454-3fe87b230cba
 - `github.com/mattn/go-sqlite3` v1.14.53
+- Python 3.11.14, `mcp[cli]` 2.3.0 (protocol era `2026-07-28`)
 
 ## Run / stop
 
@@ -143,6 +145,18 @@ In `~/.config/opencode/opencode.json`:
 
 Read-only tools work with just the SQLite file; `send_message`, `send_file`,
 `send_audio_message` and `download_media` need the bridge running.
+
+If the `whatsapp` tools are missing from a session, check
+`~/.local/share/opencode/log/opencode.log` for `server=whatsapp`:
+
+- `MCP server process exited with code 1` → the Python SDK no longer matches the
+  client protocol; upgrade `mcp[cli]` and restart OpenCode completely (quitting
+  a session is not enough, the MCP process is spawned per app run).
+- Tools present but every call errors → check `curl 127.0.0.1:8080/api/status`
+  and the bridge log.
+
+To test the server without OpenCode, run it from the project venv and speak
+JSON-RPC on stdin, or use `mcp.client.Client` from the SDK.
 
 ## Updating upstream
 
