@@ -10,3 +10,4 @@ whatsapp-mcp-server/deploy/.oauth-clients.json
 whatsapp-mcp-server/deploy/cloudflared/
 whatsapp-mcp-server/deploy/logs/
 
+whatsapp-mcp-server/deploy/queries.log

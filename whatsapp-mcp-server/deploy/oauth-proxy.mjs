@@ -619,6 +619,35 @@ function verifyAccessToken(token) {
   return payload;
 }
 
+// Query log (2026-12-17): one JSON line per /mcp request in queries.log: time, client, HTTP method,
+// JSON-RPC method and tool name, sizes, status, duration. Never the content of the question or the answer.
+const QUERY_LOG = path.resolve("queries.log");
+function logQuery(req, res, client) {
+  const started = Date.now();
+  const chunks = [];
+  let bytes = 0;
+  req.on("data", (c) => {
+    bytes += c.length;
+    if (bytes <= 65536) chunks.push(c);
+  });
+  res.on("finish", () => {
+    let rpc = [];
+    try {
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "null");
+      for (const m of Array.isArray(body) ? body : body ? [body] : []) {
+        rpc.push(m.method === "tools/call" && m.params ? `tools/call:${m.params.name}` : m.method || "response");
+      }
+    } catch {
+      rpc = bytes ? ["unparsed"] : [];
+    }
+    const line = {
+      t: new Date().toISOString(), client, http: req.method, rpc,
+      in_bytes: bytes, status: res.statusCode, ms: Date.now() - started,
+    };
+    fs.appendFile(QUERY_LOG, JSON.stringify(line) + "\n", () => {});
+  });
+}
+
 function proxyMcp(req, res) {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
@@ -645,7 +674,9 @@ function proxyMcp(req, res) {
   if (!match) return unauthorized(res);
   const token = match[1].trim();
   const validStatic = Boolean(STATIC_BEARER) && safeEqual(token, STATIC_BEARER);
-  if (!validStatic && !verifyAccessToken(token)) return unauthorized(res);
+  const tokenPayload = validStatic ? null : verifyAccessToken(token);
+  if (!validStatic && !tokenPayload) return unauthorized(res);
+  logQuery(req, res, validStatic ? "static-bearer" : tokenPayload.client_id);
 
   const headers = { ...req.headers };
   delete headers.authorization;
